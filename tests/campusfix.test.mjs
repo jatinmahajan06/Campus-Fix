@@ -32,6 +32,7 @@ import {
   isPendingStatus,
   toJsDate
 } from "../src/utils/formatters.js";
+import { normalizeEnvValue } from "../src/services/firebase.js";
 import classifyHandler from "../api/classify.js";
 
 test("NMIET location hierarchy enforces 3 wings, Computer Labs in all wings, and Library only in C Wing", () => {
@@ -539,4 +540,20 @@ test("SLA overdue detection, location hotspots, and preventive maintenance insig
   assert.equal(preventive[0].overdueCount, 1);
   assert.ok(preventive[0].evidenceSummary.includes("Computer Laboratory — A Wing"));
   assert.ok(preventive[0].ticketCodes.includes("CF-2026-AAA111"));
+});
+
+test("normalizeEnvValue strips accidental quotes, whitespace, and KEY= prefixes from env vars", () => {
+  assert.equal(
+    normalizeEnvValue('  "AIzaSyTestKey123"  ', "VITE_FIREBASE_API_KEY"),
+    "AIzaSyTestKey123"
+  );
+  assert.equal(
+    normalizeEnvValue("VITE_FIREBASE_API_KEY='AIzaSyTestKey123'", "VITE_FIREBASE_API_KEY"),
+    "AIzaSyTestKey123"
+  );
+  assert.equal(
+    normalizeEnvValue("VITE_FIREBASE_API_KEY=AIzaSyTestKey123\r\n", "VITE_FIREBASE_API_KEY"),
+    "AIzaSyTestKey123"
+  );
+  assert.equal(normalizeEnvValue(undefined), "");
 });

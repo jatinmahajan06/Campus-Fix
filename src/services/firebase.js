@@ -5,13 +5,34 @@ import { getStorage } from "firebase/storage";
 
 const env = import.meta.env || {};
 
+export function normalizeEnvValue(val, keyName = "") {
+  if (typeof val !== "string") return "";
+  let cleaned = val.trim();
+  if (keyName && cleaned.startsWith(`${keyName}=`)) {
+    cleaned = cleaned.slice(keyName.length + 1).trim();
+  }
+  return cleaned.replace(/^['"]+|['"]+$/g, "").trim();
+}
+
 const firebaseConfig = {
-  apiKey: env.VITE_FIREBASE_API_KEY,
-  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN,
-  projectId: env.VITE_FIREBASE_PROJECT_ID,
-  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID,
-  appId: env.VITE_FIREBASE_APP_ID
+  apiKey: normalizeEnvValue(env.VITE_FIREBASE_API_KEY, "VITE_FIREBASE_API_KEY"),
+  authDomain: normalizeEnvValue(
+    env.VITE_FIREBASE_AUTH_DOMAIN,
+    "VITE_FIREBASE_AUTH_DOMAIN"
+  ),
+  projectId: normalizeEnvValue(
+    env.VITE_FIREBASE_PROJECT_ID,
+    "VITE_FIREBASE_PROJECT_ID"
+  ),
+  storageBucket: normalizeEnvValue(
+    env.VITE_FIREBASE_STORAGE_BUCKET,
+    "VITE_FIREBASE_STORAGE_BUCKET"
+  ),
+  messagingSenderId: normalizeEnvValue(
+    env.VITE_FIREBASE_MESSAGING_SENDER_ID,
+    "VITE_FIREBASE_MESSAGING_SENDER_ID"
+  ),
+  appId: normalizeEnvValue(env.VITE_FIREBASE_APP_ID, "VITE_FIREBASE_APP_ID")
 };
 
 function hasValidValue(val) {

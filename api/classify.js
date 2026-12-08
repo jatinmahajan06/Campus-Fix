@@ -130,10 +130,20 @@ function parseBody(req) {
   return req.body;
 }
 
+function cleanEnvString(val, keyName = "") {
+  if (typeof val !== "string") return "";
+  let cleaned = val.trim();
+  if (keyName && cleaned.startsWith(`${keyName}=`)) {
+    cleaned = cleaned.slice(keyName.length + 1).trim();
+  }
+  return cleaned.replace(/^['"]+|['"]+$/g, "").trim();
+}
+
 async function verifyFirebaseIdTokenIfPresent(req) {
   const authHeader = req.headers?.authorization || req.headers?.Authorization;
   const firebaseWebApiKey =
-    process.env.FIREBASE_WEB_API_KEY || process.env.VITE_FIREBASE_API_KEY;
+    cleanEnvString(process.env.FIREBASE_WEB_API_KEY, "FIREBASE_WEB_API_KEY") ||
+    cleanEnvString(process.env.VITE_FIREBASE_API_KEY, "VITE_FIREBASE_API_KEY");
 
   if (!firebaseWebApiKey) {
     return { verified: false, skipped: true };
@@ -257,7 +267,7 @@ export default async function handler(req, res) {
     locationName,
     historicalContext
   };
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = cleanEnvString(process.env.GEMINI_API_KEY, "GEMINI_API_KEY");
 
   if (!apiKey || apiKey === "your_google_gemini_api_key") {
     const fallback = classifyComplaintRuleBased(context);
