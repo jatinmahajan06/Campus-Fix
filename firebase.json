@@ -1,0 +1,24 @@
+{
+  "auth": {
+    "providers": {
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "CampusFix NMIET",
+        "supportEmail": "jatinvmahajan@gmail.com",
+        "authorizedRedirectUris": [
+          "https://campusfix-nmiet-2026.firebaseapp.com/__/auth/handler",
+          "http://localhost:5173"
+        ]
+      }
+    }
+  },
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json",
+    "database": "(default)",
+    "location": "asia-south1"
+  },
+  "storage": {
+    "rules": "storage.rules"
+  }
+}

@@ -1,0 +1,59 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --ast-global-color-0: #0274be;
+  --ast-global-color-1: #015d99;
+  --ast-global-color-2: #1e293b;
+  --ast-global-color-3: #4b5563;
+  --ast-global-color-4: #f5f5f5;
+  --ast-global-color-5: #ffffff;
+  --ast-border-color: #e2e8f0;
+}
+
+@layer base {
+  html {
+    font-family: "Open Sans", "Inter", -apple-system, BlinkMacSystemFont,
+      "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    background-color: var(--ast-global-color-4);
+    color: var(--ast-global-color-2);
+    line-height: 1.6;
+  }
+
+  ::selection {
+    background-color: #0274be;
+    color: #ffffff;
+  }
+}
+
+@layer components {
+  .cf-card {
+    @apply bg-white border border-slate-200 rounded-[4px] shadow-card;
+  }
+
+  .cf-input {
+    @apply w-full rounded-[3px] border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/15 disabled:bg-slate-50 disabled:text-slate-500 transition;
+  }
+
+  .cf-label {
+    @apply block text-xs font-semibold uppercase tracking-wide text-slate-600 mb-1.5;
+  }
+
+  .cf-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-[3px] bg-brand-600 px-4 py-2 text-sm font-semibold text-white shadow-subtle hover:bg-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-600/25 disabled:opacity-55 disabled:cursor-not-allowed transition;
+  }
+
+  .cf-btn-accent {
+    @apply inline-flex items-center justify-center gap-2 rounded-[3px] bg-navy-900 px-4 py-2 text-sm font-semibold text-white shadow-subtle hover:bg-navy-800 focus:outline-none focus:ring-2 focus:ring-navy-900/20 disabled:opacity-55 disabled:cursor-not-allowed transition;
+  }
+
+  .cf-btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-[3px] border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-subtle hover:border-brand-600 hover:text-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-600/15 disabled:opacity-55 disabled:cursor-not-allowed transition;
+  }
+}

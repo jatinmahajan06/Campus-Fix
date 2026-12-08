@@ -1,0 +1,498 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — CampusFix (NMIET)
+// ===============================================================
+//
+// This security rules file enforces strict schema, RBAC, ownership,
+// and non-PII isolation for the CampusFix (NMIET) Cloud Firestore database.
+//
+// Collection: users
+// Document ID: {userId} (must match Firebase Auth UID)
+// Fields:
+//   - uid: string (required, 1..128, must equal userId, immutable)
+//   - name: string (required, 1..120)
+//   - email: string (required, 3..254, immutable)
+//   - role: string (required, 'student' | 'admin'; 'student' on create, immutable)
+//   - requestedRole: string | null (optional, informational only, 'student' | 'admin' | null, immutable)
+//   - department: string | null (optional, <= 120)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp | null (optional)
+//
+// Collection: locations
+// Document ID: {locationId}
+// Fields:
+//   - locationId: string (required, 1..80, must equal locationId, immutable)
+//   - campusId: string (required, 'nmiet', immutable)
+//   - wing: string (required, 'A Wing' | 'B Wing' | 'C Wing')
+//   - locationType: string (required, 'Computer Laboratories' | 'Classrooms' | 'Other Areas' | 'Library'; 'Library' allowed only in 'C Wing')
+//   - locationName: string (required, 2..120)
+//   - isActive: bool (required)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp | null (optional)
+//
+// Collection: complaints
+// Document ID: {complaintId}
+// Fields:
+//   - complaintId: string (required, 1..120, must equal complaintId, immutable)
+//   - ticketCode: string (required, 4..32, immutable)
+//   - userId: string (required, 1..128, must equal auth.uid on create, immutable)
+//   - userName: string (required, 1..120, immutable)
+//   - userEmail: string (required, 3..254, immutable)
+//   - campusId: string (required, 'nmiet', immutable)
+//   - title: string (required, 3..180, immutable)
+//   - description: string (required, 10..4000, immutable)
+//   - category: string (required, valid category enum)
+//   - priority: string (required, 'Low' | 'Medium' | 'High' | 'Critical')
+//   - severity: string (required, 'Low' | 'Medium' | 'High' | 'Critical')
+//   - department: string (required, 2..120)
+//   - wing: string (required, valid wing enum, immutable)
+//   - locationId: string (required, 1..80, immutable)
+//   - locationName: string (required, 2..120, immutable)
+//   - locationType: string (required, valid locationType for wing, immutable)
+//   - imageUrl: string | null (optional, <= 1024, immutable)
+//   - resolutionImageUrl: string | null (optional, <= 1024; absent/null on create)
+//   - status: string (required, 'Pending' on create; valid status enum on update)
+//   - assignedTo: string | null (optional, <= 120; absent/null on create)
+//   - resolutionNote: string | null (optional, <= 2000; absent/null on create)
+//   - aiAnalysis: map (required, strictly bounded triage metadata keys: category, priority, severity, department, summary, recommended_action, reason [optional string | null, <= 600], confidence, source, model, fallbackReason, overriddenByAdmin)
+//   - isDemo: bool (required, false on create, immutable)
+//   - createdAt: timestamp (required, immutable)
+//   - updatedAt: timestamp (required)
+//   - resolvedAt: timestamp | null (optional; absent/null on create)
+//
+// Collection: statusHistory (append-only audit trail)
+// Document ID: {historyId}
+// Fields:
+//   - complaintId: string (required, 1..120)
+//   - complaintOwnerId: string (required, 1..128)
+//   - status: string (required, valid status enum; 'Pending' for students)
+//   - updatedBy: string (required, 1..128, must equal auth.uid)
+//   - updatedByName: string (required, 1..120)
+//   - updatedByRole: string (required, 'student' | 'admin')
+//   - note: string (required, <= 1000)
+//   - timestamp: timestamp (required)
+//
+// Collection: issueSignals (non-PII duplicate detection index)
+// Document ID: {signalId}
+// Fields (strictly no userId, userName, userEmail, description, or imageUrl):
+//   - complaintId: string (required, 1..120, immutable)
+//   - campusId: string (required, 'nmiet', immutable)
+//   - wing: string (required, valid wing enum, immutable)
+//   - locationId: string (required, 1..80, immutable)
+//   - locationType: string (required, valid locationType for wing, immutable)
+//   - category: string (required, valid category enum)
+//   - keywords: list<string> (required, <= 12 items, each string <= 256 chars, immutable)
+//   - status: string (required, 'Pending' on create; valid status enum on update)
+//   - createdAt: timestamp (required, immutable)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Authentication & Authorization Helpers
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    // Authority is derived solely from the persisted user document's role field
+    // (never from client-supplied request.resource.data or requestedRole).
+    function isAdmin() {
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && ('role' in userDoc().data)
+        && userDoc().data.role == 'admin';
+    }
+
+    // ===============================================================
+    // Generic Schema & Field Validation Helpers
+    // ===============================================================
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalNullableString(data, field, minLen, maxLen) {
+      return !(field in data)
+        || data[field] == null
+        || isValidString(data[field], minLen, maxLen);
+    }
+
+    function isValidOptionalNullableTimestamp(data, field) {
+      return !(field in data)
+        || data[field] == null
+        || data[field] is timestamp;
+    }
+
+    function isAbsentOrNull(data, field) {
+      return !(field in data) || data[field] == null;
+    }
+
+    function uidUnchanged(data) {
+      return !('uid' in data) || data.uid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('uid' in request.resource.data)
+        || request.resource.data.uid == resource.data.uid;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // ===============================================================
+    // CampusFix Domain Enum & List Helpers
+    // ===============================================================
+
+    function isValidWing(w) {
+      return w is string && w in ['A Wing', 'B Wing', 'C Wing'];
+    }
+
+    function isValidLocationType(t, w) {
+      return t is string
+        && t in ['Computer Laboratories', 'Classrooms', 'Other Areas', 'Library']
+        && (t != 'Library' || w == 'C Wing');
+    }
+
+    function isValidCategory(c) {
+      return c is string && c in [
+        'Electrical',
+        'Plumbing',
+        'Infrastructure',
+        'Information Technology',
+        'Sanitation',
+        'Computer Laboratory Equipment',
+        'Library Equipment',
+        'Classroom Equipment',
+        'Other'
+      ];
+    }
+
+    function isValidSeverityOrPriority(v) {
+      return v is string && v in ['Low', 'Medium', 'High', 'Critical'];
+    }
+
+    function isValidStatus(s) {
+      return s is string && s in ['Pending', 'Under Review', 'In Progress', 'Resolved'];
+    }
+
+    function isValidKeywordAt(keywords, idx) {
+      return keywords.size() <= idx
+        || (keywords[idx] is string && keywords[idx].size() <= 256);
+    }
+
+    function isValidKeywordsList(keywords) {
+      return keywords is list
+        && keywords.size() <= 12
+        && isValidKeywordAt(keywords, 0)
+        && isValidKeywordAt(keywords, 1)
+        && isValidKeywordAt(keywords, 2)
+        && isValidKeywordAt(keywords, 3)
+        && isValidKeywordAt(keywords, 4)
+        && isValidKeywordAt(keywords, 5)
+        && isValidKeywordAt(keywords, 6)
+        && isValidKeywordAt(keywords, 7)
+        && isValidKeywordAt(keywords, 8)
+        && isValidKeywordAt(keywords, 9)
+        && isValidKeywordAt(keywords, 10)
+        && isValidKeywordAt(keywords, 11);
+    }
+
+    function isValidAiAnalysis(ai) {
+      return ai is map
+        && ai.keys().hasOnly([
+          'category', 'priority', 'severity', 'department',
+          'summary', 'recommended_action', 'reason', 'confidence',
+          'source', 'model', 'fallbackReason', 'overriddenByAdmin'
+        ])
+        && (!('category' in ai) || isValidCategory(ai.category))
+        && (!('priority' in ai) || isValidSeverityOrPriority(ai.priority))
+        && (!('severity' in ai) || isValidSeverityOrPriority(ai.severity))
+        && (!('department' in ai) || isValidString(ai.department, 2, 120))
+        && (!('summary' in ai) || isValidString(ai.summary, 0, 500))
+        && (!('recommended_action' in ai) || isValidString(ai.recommended_action, 0, 500))
+        && (!('reason' in ai) || ai.reason == null || isValidString(ai.reason, 0, 600))
+        && (!('confidence' in ai) || (ai.confidence is number && ai.confidence >= 0 && ai.confidence <= 1))
+        && (!('source' in ai) || ai.source == null || isValidString(ai.source, 1, 40))
+        && (!('model' in ai) || ai.model == null || isValidString(ai.model, 1, 100))
+        && (!('fallbackReason' in ai) || ai.fallbackReason == null || isValidString(ai.fallbackReason, 0, 1000))
+        && (!('overriddenByAdmin' in ai) || ai.overriddenByAdmin is bool);
+    }
+
+    function isValidOptionalRequestedRole(data) {
+      return !('requestedRole' in data)
+        || data.requestedRole == null
+        || (data.requestedRole is string && data.requestedRole in ['student', 'admin']);
+    }
+
+    // ===============================================================
+    // Domain Validators (Invoked on BOTH create and update)
+    // ===============================================================
+
+    function isValidUser(data, userId) {
+      return hasRequiredFields(data, ['uid', 'name', 'email', 'role', 'createdAt'])
+        && hasOnlyAllowedFields(data, ['uid', 'name', 'email', 'role', 'requestedRole', 'department', 'createdAt', 'updatedAt'])
+        && isValidString(data.uid, 1, 128)
+        && data.uid == userId
+        && isValidString(data.name, 1, 120)
+        && isValidString(data.email, 3, 254)
+        && data.role is string
+        && data.role in ['student', 'admin']
+        && isValidOptionalRequestedRole(data)
+        && isValidOptionalNullableString(data, 'department', 0, 120)
+        && data.createdAt is timestamp
+        && isValidOptionalNullableTimestamp(data, 'updatedAt');
+    }
+
+    function isValidLocation(data, locationId) {
+      return hasRequiredFields(data, ['locationId', 'campusId', 'wing', 'locationType', 'locationName', 'isActive', 'createdAt'])
+        && hasOnlyAllowedFields(data, ['locationId', 'campusId', 'wing', 'locationType', 'locationName', 'isActive', 'createdAt', 'updatedAt'])
+        && isValidString(data.locationId, 1, 80)
+        && data.locationId == locationId
+        && data.campusId == 'nmiet'
+        && isValidWing(data.wing)
+        && isValidLocationType(data.locationType, data.wing)
+        && isValidString(data.locationName, 2, 120)
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && isValidOptionalNullableTimestamp(data, 'updatedAt');
+    }
+
+    function isValidComplaint(data, complaintId) {
+      return hasRequiredFields(data, [
+          'complaintId', 'ticketCode', 'userId', 'userName', 'userEmail',
+          'campusId', 'title', 'description', 'category', 'priority',
+          'severity', 'department', 'wing', 'locationId', 'locationName',
+          'locationType', 'status', 'aiAnalysis', 'isDemo', 'createdAt',
+          'updatedAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'complaintId', 'ticketCode', 'userId', 'userName', 'userEmail',
+          'campusId', 'title', 'description', 'category', 'priority',
+          'severity', 'department', 'wing', 'locationId', 'locationName',
+          'locationType', 'imageUrl', 'resolutionImageUrl', 'status',
+          'assignedTo', 'resolutionNote', 'aiAnalysis', 'isDemo',
+          'createdAt', 'updatedAt', 'resolvedAt'
+        ])
+        && isValidString(data.complaintId, 1, 120)
+        && data.complaintId == complaintId
+        && isValidString(data.ticketCode, 4, 32)
+        && isValidString(data.userId, 1, 128)
+        && isValidString(data.userName, 1, 120)
+        && isValidString(data.userEmail, 3, 254)
+        && data.campusId == 'nmiet'
+        && isValidString(data.title, 3, 180)
+        && isValidString(data.description, 10, 4000)
+        && isValidCategory(data.category)
+        && isValidSeverityOrPriority(data.priority)
+        && isValidSeverityOrPriority(data.severity)
+        && isValidString(data.department, 2, 120)
+        && isValidWing(data.wing)
+        && isValidString(data.locationId, 1, 80)
+        && isValidString(data.locationName, 2, 120)
+        && isValidLocationType(data.locationType, data.wing)
+        && isValidStatus(data.status)
+        && isValidOptionalNullableString(data, 'imageUrl', 0, 1024)
+        && isValidOptionalNullableString(data, 'resolutionImageUrl', 0, 1024)
+        && isValidOptionalNullableString(data, 'assignedTo', 0, 120)
+        && isValidOptionalNullableString(data, 'resolutionNote', 0, 2000)
+        && isValidAiAnalysis(data.aiAnalysis)
+        && data.isDemo is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && isValidOptionalNullableTimestamp(data, 'resolvedAt');
+    }
+
+    function isValidStatusHistory(data) {
+      return hasRequiredFields(data, [
+          'complaintId', 'complaintOwnerId', 'status', 'updatedBy',
+          'updatedByName', 'updatedByRole', 'note', 'timestamp'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'complaintId', 'complaintOwnerId', 'status', 'updatedBy',
+          'updatedByName', 'updatedByRole', 'note', 'timestamp'
+        ])
+        && isValidString(data.complaintId, 1, 120)
+        && isValidString(data.complaintOwnerId, 1, 128)
+        && isValidStatus(data.status)
+        && isValidString(data.updatedBy, 1, 128)
+        && isValidString(data.updatedByName, 1, 120)
+        && data.updatedByRole is string
+        && data.updatedByRole in ['student', 'admin']
+        && isValidString(data.note, 0, 1000)
+        && data.timestamp is timestamp;
+    }
+
+    function isValidIssueSignal(data) {
+      return hasRequiredFields(data, [
+          'complaintId', 'campusId', 'wing', 'locationId',
+          'locationType', 'category', 'keywords', 'status', 'createdAt'
+        ])
+        && hasOnlyAllowedFields(data, [
+          'complaintId', 'campusId', 'wing', 'locationId',
+          'locationType', 'category', 'keywords', 'status', 'createdAt'
+        ])
+        && isValidString(data.complaintId, 1, 120)
+        && data.campusId == 'nmiet'
+        && isValidWing(data.wing)
+        && isValidString(data.locationId, 1, 80)
+        && isValidLocationType(data.locationType, data.wing)
+        && isValidCategory(data.category)
+        && isValidKeywordsList(data.keywords)
+        && isValidStatus(data.status)
+        && data.createdAt is timestamp;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // 1. User Profiles (PII-isolated: owner get only, admin get/list, no self-elevation)
+    match /users/{userId} {
+      allow get: if isAuthenticated() && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isOwner(userId)
+        && isValidUser(request.resource.data, userId)
+        && uidUnchanged(request.resource.data)
+        && request.resource.data.role == 'student';
+
+      allow update: if isOwner(userId)
+        && isValidUser(request.resource.data, userId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'department', 'updatedAt'])
+        && uidNotModified()
+        && areImmutableFieldsUnchanged(['uid', 'role', 'requestedRole', 'email', 'createdAt'])
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.createdAt == resource.data.createdAt;
+
+      allow delete: if false;
+    }
+
+    // 2. Campus Locations (authenticated read, admin-only create/update)
+    match /locations/{locationId} {
+      allow read: if isAuthenticated();
+
+      allow create: if isAdmin()
+        && isValidLocation(request.resource.data, locationId);
+
+      allow update: if isAdmin()
+        && isValidLocation(request.resource.data, locationId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['locationName', 'isActive', 'wing', 'locationType', 'updatedAt'])
+        && areImmutableFieldsUnchanged(['locationId', 'campusId', 'createdAt'])
+        && request.resource.data.locationId == resource.data.locationId
+        && request.resource.data.campusId == resource.data.campusId
+        && request.resource.data.createdAt == resource.data.createdAt;
+
+      allow delete: if false;
+    }
+
+    // 3. Complaints (owner/admin read, student create in Pending state, admin triage/resolve update)
+    match /complaints/{complaintId} {
+      allow get: if isAuthenticated()
+        && ((resource != null && resource.data.userId == request.auth.uid) || isAdmin());
+      allow list: if isAuthenticated()
+        && (isAdmin() || resource.data.userId == request.auth.uid);
+
+      allow create: if isAuthenticated()
+        && isValidComplaint(request.resource.data, complaintId)
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'Pending'
+        && request.resource.data.isDemo == false
+        && isAbsentOrNull(request.resource.data, 'assignedTo')
+        && isAbsentOrNull(request.resource.data, 'resolutionNote')
+        && isAbsentOrNull(request.resource.data, 'resolutionImageUrl')
+        && isAbsentOrNull(request.resource.data, 'resolvedAt');
+
+      allow update: if isAdmin()
+        && isValidComplaint(request.resource.data, complaintId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'category', 'priority', 'severity', 'department', 'status',
+          'assignedTo', 'resolutionNote', 'resolutionImageUrl',
+          'aiAnalysis', 'updatedAt', 'resolvedAt'
+        ])
+        && areImmutableFieldsUnchanged([
+          'complaintId', 'ticketCode', 'userId', 'userName', 'userEmail',
+          'campusId', 'title', 'description', 'wing', 'locationId',
+          'locationName', 'locationType', 'imageUrl', 'isDemo', 'createdAt'
+        ])
+        && request.resource.data.complaintId == resource.data.complaintId
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.campusId == resource.data.campusId
+        && request.resource.data.createdAt == resource.data.createdAt;
+
+      allow delete: if false;
+    }
+
+    // 4. Status History (append-only complaint timeline; owner/admin read)
+    match /statusHistory/{historyId} {
+      allow get: if isAuthenticated()
+        && ((resource != null && resource.data.complaintOwnerId == request.auth.uid) || isAdmin());
+      allow list: if isAuthenticated()
+        && (isAdmin() || resource.data.complaintOwnerId == request.auth.uid);
+
+      allow create: if isAuthenticated()
+        && isValidStatusHistory(request.resource.data)
+        && request.resource.data.updatedBy == request.auth.uid
+        && (
+          (isAdmin() && request.resource.data.updatedByRole == 'admin')
+          || (
+            request.resource.data.complaintOwnerId == request.auth.uid
+            && request.resource.data.updatedByRole == 'student'
+            && request.resource.data.status == 'Pending'
+          )
+        );
+
+      allow update, delete: if false;
+    }
+
+    // 5. Issue Signals (non-PII duplicate-detection index; authenticated read, admin status/category sync)
+    match /issueSignals/{signalId} {
+      allow read: if isAuthenticated();
+
+      allow create: if isAuthenticated()
+        && isValidIssueSignal(request.resource.data)
+        && request.resource.data.status == 'Pending';
+
+      allow update: if isAdmin()
+        && isValidIssueSignal(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'category'])
+        && areImmutableFieldsUnchanged([
+          'complaintId', 'campusId', 'wing', 'locationId',
+          'locationType', 'keywords', 'createdAt'
+        ])
+        && request.resource.data.complaintId == resource.data.complaintId
+        && request.resource.data.campusId == resource.data.campusId
+        && request.resource.data.createdAt == resource.data.createdAt;
+
+      allow delete: if false;
+    }
+
+    // 6. Default deny catch-all for any unmatched collections or nested subcollections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
