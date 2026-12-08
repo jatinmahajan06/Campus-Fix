@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -33,6 +34,18 @@ import {
   toJsDate
 } from "../src/utils/formatters.js";
 import { normalizeEnvValue } from "../src/services/firebase.js";
+import {
+  getFirebaseConfigErrors,
+  isValidFirebaseConfig
+} from "../src/utils/env.js";
+import {
+  evaluateAdminPortalAccess,
+  evaluateRouteAccess,
+  sanitizeRedirectPath
+} from "../src/utils/authHelpers.js";
+import { paginateItems } from "../src/utils/pagination.js";
+import { mapAuthErrorMessage } from "../src/services/authService.js";
+import { validateImageFile } from "../src/services/storageService.js";
 import classifyHandler from "../api/classify.js";
 
 test("NMIET location hierarchy enforces 3 wings, Computer Labs in all wings, and Library only in C Wing", () => {
@@ -556,4 +569,163 @@ test("normalizeEnvValue strips accidental quotes, whitespace, and KEY= prefixes 
     "AIzaSyTestKey123"
   );
   assert.equal(normalizeEnvValue(undefined), "");
+});
+
+test("Firebase config validation rejects placeholders and malformed production values", () => {
+  const validConfig = {
+    apiKey: "AIzaSyExampleKey1234567890abcdef",
+    authDomain: "campusfix-nmiet-2026.firebaseapp.com",
+    projectId: "campusfix-nmiet-2026",
+    appId: "1:532807673512:web:fc5fc604d614f79de8449d"
+  };
+  assert.equal(isValidFirebaseConfig(validConfig), true);
+  assert.deepEqual(getFirebaseConfigErrors(validConfig), []);
+
+  const brokenVercelConfig = {
+    apiKey: "AIzaSyExampleKey1234567890abcdef",
+    authDomain: "Your Firebase auth domain",
+    projectId: "Your Firebase project ID",
+    appId: "campusfix-nmiet-2026"
+  };
+  assert.equal(isValidFirebaseConfig(brokenVercelConfig), false);
+  const errors = getFirebaseConfigErrors(brokenVercelConfig);
+  assert.deepEqual(errors, [
+    "VITE_FIREBASE_AUTH_DOMAIN",
+    "VITE_FIREBASE_PROJECT_ID",
+    "VITE_FIREBASE_APP_ID"
+  ]);
+});
+
+test("RBAC routing, redirect sanitization, and Admin portal access checks prevent privilege escalation", () => {
+  assert.equal(sanitizeRedirectPath("/student/report?wing=A%20Wing"), "/student/report?wing=A%20Wing");
+  assert.equal(sanitizeRedirectPath("//evil.example.com"), null);
+  assert.equal(sanitizeRedirectPath("https://evil.example.com"), null);
+  assert.equal(sanitizeRedirectPath("/\\bad"), null);
+
+  assert.deepEqual(
+    evaluateRouteAccess({
+      isFirebaseConfigured: true,
+      loading: false,
+      user: null,
+      currentPath: "/admin/complaints"
+    }),
+    { action: "redirect", to: "/login?redirect=%2Fadmin%2Fcomplaints" }
+  );
+
+  // Transient authError must block role-based bounce to /student
+  assert.deepEqual(
+    evaluateRouteAccess({
+      isFirebaseConfigured: true,
+      loading: false,
+      user: { uid: "u1" },
+      role: "student",
+      authError: "Firestore unavailable",
+      allowedRoles: ["admin"]
+    }),
+    { action: "profile-error" }
+  );
+
+  // Student blocked from Admin routes
+  assert.deepEqual(
+    evaluateRouteAccess({
+      isFirebaseConfigured: true,
+      loading: false,
+      user: { uid: "stu1" },
+      role: "student",
+      authError: null,
+      allowedRoles: ["admin"]
+    }),
+    { action: "redirect", to: "/student" }
+  );
+
+  // Admin portal login checks
+  const deniedStudent = evaluateAdminPortalAccess(
+    { uid: "s1", email: "student@nmiet.edu.in", role: "student" },
+    "admin"
+  );
+  assert.equal(deniedStudent.allowed, false);
+  assert.match(deniedStudent.errorMessage, /Access denied/);
+
+  const pendingStaff = evaluateAdminPortalAccess(
+    { uid: "adm1", email: "staff@nmiet.edu.in", role: "student", requestedRole: "admin" },
+    "admin"
+  );
+  assert.equal(pendingStaff.allowed, false);
+  assert.equal(pendingStaff.pendingActivationUid, "adm1");
+  assert.match(pendingStaff.errorMessage, /pending activation/);
+
+  const verifiedAdmin = evaluateAdminPortalAccess(
+    { uid: "adm1", email: "staff@nmiet.edu.in", role: "admin" },
+    "admin"
+  );
+  assert.equal(verifiedAdmin.allowed, true);
+  assert.equal(verifiedAdmin.resolvedRole, "admin");
+});
+
+test("Auth error mapping and image upload validation reject unsafe or oversized inputs", () => {
+  assert.match(mapAuthErrorMessage({ code: "auth/email-already-in-use" }), /already exists/);
+  assert.match(mapAuthErrorMessage({ code: "auth/invalid-credential" }), /Invalid email or password/);
+  assert.match(mapAuthErrorMessage({ code: "auth/unauthorized-domain" }), /not yet authorized/);
+
+  assert.equal(validateImageFile(null).valid, true);
+  assert.equal(
+    validateImageFile({ type: "image/webp", size: 1024 * 1024 }).valid,
+    true
+  );
+  assert.equal(
+    validateImageFile({ type: "image/svg+xml", size: 1024 }).valid,
+    false
+  );
+  assert.equal(
+    validateImageFile({ type: "image/png", size: 6 * 1024 * 1024 }).valid,
+    false
+  );
+});
+
+test("paginateItems clamps boundaries and slices collections deterministically", () => {
+  assert.deepEqual(paginateItems([], 3, 10), {
+    items: [],
+    page: 1,
+    pageSize: 10,
+    totalItems: 0,
+    totalPages: 1,
+    startItem: 0,
+    endItem: 0,
+    hasPrev: false,
+    hasNext: false
+  });
+
+  const sample = Array.from({ length: 23 }, (_, idx) => idx + 1);
+  const p2 = paginateItems(sample, 2, 10);
+  assert.equal(p2.page, 2);
+  assert.equal(p2.totalPages, 3);
+  assert.equal(p2.startItem, 11);
+  assert.equal(p2.endItem, 20);
+  assert.equal(p2.hasPrev, true);
+  assert.equal(p2.hasNext, true);
+  assert.deepEqual(p2.items, [11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
+
+  const pOverflow = paginateItems(sample, 99, 10);
+  assert.equal(pOverflow.page, 3);
+  assert.deepEqual(pOverflow.items, [21, 22, 23]);
+  assert.equal(pOverflow.hasNext, false);
+});
+
+test("Accessibility landmarks, dialogs, and Vercel security headers are configured in source files", () => {
+  const publicLayout = fs.readFileSync("src/components/layout/PublicLayout.jsx", "utf8");
+  const portalLayout = fs.readFileSync("src/components/layout/PortalLayout.jsx", "utf8");
+  const adminQueue = fs.readFileSync("src/pages/AdminComplaintsPage.jsx", "utf8");
+  const vercel = JSON.parse(fs.readFileSync("vercel.json", "utf8"));
+
+  assert.ok(publicLayout.includes('href="#main-content"'));
+  assert.ok(portalLayout.includes('href="#main-content"'));
+  assert.ok(portalLayout.includes('role="dialog"'));
+  assert.ok(adminQueue.includes('role="dialog"'));
+  assert.ok(adminQueue.includes('aria-modal="true"'));
+  assert.ok(adminQueue.includes('htmlFor="triage-status"'));
+
+  const headerKeys = vercel.headers[0].headers.map((h) => h.key);
+  assert.ok(headerKeys.includes("X-Content-Type-Options"));
+  assert.ok(headerKeys.includes("X-Frame-Options"));
+  assert.ok(headerKeys.includes("Referrer-Policy"));
 });

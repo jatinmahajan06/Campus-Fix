@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { ArrowRight, Menu, X } from "lucide-react";
 import { INSTITUTION } from "../../constants/campus.js";
@@ -18,8 +18,23 @@ export function PublicLayout({ children }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const dashboardRoute = isAdmin ? "/admin" : "/student";
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return () => {};
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setMobileMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileMenuOpen]);
+
   return (
     <div className="min-h-screen bg-[#f5f5f5] text-slate-800 flex flex-col">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-[3px] focus:bg-navy-900 focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white focus:shadow-elevated"
+      >
+        Skip to main content
+      </a>
       {/* Institutional Top Utility Strip */}
       <div className="bg-navy-900 text-slate-200 text-xs border-b border-navy-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center justify-between gap-2">
@@ -94,19 +109,25 @@ export function PublicLayout({ children }) {
             type="button"
             onClick={() => setMobileMenuOpen((v) => !v)}
             className="md:hidden p-2 rounded-[3px] border border-slate-200 text-slate-700 hover:bg-slate-50"
-            aria-label="Toggle navigation menu"
+            aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+            aria-expanded={mobileMenuOpen}
+            aria-controls="public-mobile-nav"
           >
             {mobileMenuOpen ? (
-              <X className="h-5 w-5" />
+              <X className="h-5 w-5" aria-hidden="true" />
             ) : (
-              <Menu className="h-5 w-5" />
+              <Menu className="h-5 w-5" aria-hidden="true" />
             )}
           </button>
         </div>
 
         {/* Mobile Nav Drawer */}
         {mobileMenuOpen ? (
-          <div className="md:hidden border-t border-slate-200 bg-white px-4 py-3 space-y-2">
+          <nav
+            id="public-mobile-nav"
+            aria-label="Mobile navigation"
+            className="md:hidden border-t border-slate-200 bg-white px-4 py-3 space-y-2"
+          >
             {PUBLIC_NAV.map((item) => (
               <NavLink
                 key={item.to}
@@ -152,11 +173,13 @@ export function PublicLayout({ children }) {
                 </>
               )}
             </div>
-          </div>
+          </nav>
         ) : null}
       </header>
 
-      <main className="flex-1">{children}</main>
+      <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
+        {children}
+      </main>
 
       {/* Institutional Footer */}
       <footer className="bg-navy-900 text-slate-300 border-t border-navy-800 mt-12">

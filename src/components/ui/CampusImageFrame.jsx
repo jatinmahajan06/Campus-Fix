@@ -56,6 +56,7 @@ export function CampusImageFrame({
           src={src}
           alt={alt}
           loading="lazy"
+          decoding="async"
           onError={() => setHasError(true)}
           className={`w-full ${isAutoAspect ? "h-auto" : "h-full"} ${objectMode}`}
         />

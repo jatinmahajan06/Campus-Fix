@@ -346,8 +346,8 @@ export function ReportIssuePage() {
         ) : null}
 
         {error ? (
-          <div className="rounded-lg bg-red-50 border border-red-200 p-4 flex items-start gap-2.5 text-sm text-red-800">
-            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+          <div role="alert" className="rounded-lg bg-red-50 border border-red-200 p-4 flex items-start gap-2.5 text-sm text-red-800">
+            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>{error}</span>
           </div>
         ) : null}
@@ -421,7 +421,7 @@ export function ReportIssuePage() {
                 <label htmlFor="issue-desc" className="cf-label mb-0">
                   Detailed Description <span className="text-red-600">*</span>
                 </label>
-                <span className="text-[11px] text-slate-400 tabular-nums">
+                <span className="text-[11px] text-slate-500 tabular-nums">
                   {description.length} / 4000
                 </span>
               </div>

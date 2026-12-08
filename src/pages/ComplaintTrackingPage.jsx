@@ -8,11 +8,13 @@ import {
 } from "lucide-react";
 import { PortalLayout } from "../components/layout/PortalLayout.jsx";
 import { EmptyState } from "../components/ui/EmptyState.jsx";
+import { PaginationControls } from "../components/ui/PaginationControls.jsx";
 import {
   PriorityBadge,
   StatusBadge,
   WingBadge
 } from "../components/ui/Badges.jsx";
+import { paginateItems } from "../utils/pagination.js";
 import {
   CATEGORIES,
   COMPLAINT_STATUSES,
@@ -34,6 +36,7 @@ export function ComplaintTrackingPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [wingFilter, setWingFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
     if (!user?.uid) return () => {};
@@ -67,20 +70,29 @@ export function ComplaintTrackingPage() {
     });
   }, [complaints, search, statusFilter, wingFilter, categoryFilter]);
 
+  const paginated = useMemo(
+    () => paginateItems(filtered, page, 10),
+    [filtered, page]
+  );
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter, wingFilter, categoryFilter]);
+
   return (
     <PortalLayout
       title="Complaint Tracking"
       subtitle="Live progress tracking across all complaints submitted by your account"
       actions={
         <Link to="/student/report" className="cf-btn-primary">
-          <PlusCircle className="h-4 w-4" />
+          <PlusCircle className="h-4 w-4" aria-hidden="true" />
           New Complaint
         </Link>
       }
     >
       <div className="space-y-6">
         {error ? (
-          <div className="rounded-lg bg-red-50 border border-red-200 p-3.5 text-sm text-red-800">
+          <div role="alert" className="rounded-lg bg-red-50 border border-red-200 p-3.5 text-sm text-red-800">
             {error}
           </div>
         ) : null}
@@ -88,11 +100,12 @@ export function ComplaintTrackingPage() {
         {/* Filter Bar */}
         <div className="cf-card p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
           <div className="relative lg:col-span-2">
-            <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="h-4 w-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
+              aria-label="Search your submitted complaints"
               placeholder="Search ticket ID, title, or location..."
               className="cf-input pl-9"
             />
@@ -100,6 +113,7 @@ export function ComplaintTrackingPage() {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
+            aria-label="Filter by status"
             className="cf-input"
           >
             <option value="">All Statuses</option>
@@ -112,6 +126,7 @@ export function ComplaintTrackingPage() {
           <select
             value={wingFilter}
             onChange={(e) => setWingFilter(e.target.value)}
+            aria-label="Filter by wing"
             className="cf-input"
           >
             <option value="">All Wings</option>
@@ -124,6 +139,7 @@ export function ComplaintTrackingPage() {
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
+            aria-label="Filter by category"
             className="cf-input"
           >
             <option value="">All Categories</option>
@@ -137,8 +153,8 @@ export function ComplaintTrackingPage() {
 
         {/* Tracking List */}
         {loading ? (
-          <div className="cf-card p-12 flex items-center justify-center gap-2 text-sm text-slate-500">
-            <Loader2 className="h-4 w-4 animate-spin" />
+          <div role="status" aria-live="polite" className="cf-card p-12 flex items-center justify-center gap-2 text-sm text-slate-500">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
             Loading complaint tracking records...
           </div>
         ) : filtered.length === 0 ? (
@@ -177,7 +193,7 @@ export function ComplaintTrackingPage() {
           />
         ) : (
           <div className="space-y-4">
-            {filtered.map((c) => {
+            {paginated.items.map((c) => {
               const currentStepIndex = Math.max(
                 0,
                 PIPELINE_STEPS.indexOf(c.status)
@@ -213,7 +229,14 @@ export function ComplaintTrackingPage() {
                   </div>
 
                   {/* Progress Stepper */}
-                  <div className="grid grid-cols-4 gap-2 pt-1">
+                  <div
+                    role="progressbar"
+                    aria-label={`Complaint status progress: ${c.status}`}
+                    aria-valuemin={1}
+                    aria-valuemax={PIPELINE_STEPS.length}
+                    aria-valuenow={currentStepIndex + 1}
+                    className="grid grid-cols-4 gap-2 pt-1"
+                  >
                     {PIPELINE_STEPS.map((step, idx) => {
                       const reached = idx <= currentStepIndex;
                       return (
@@ -225,7 +248,7 @@ export function ComplaintTrackingPage() {
                           />
                           <p
                             className={`text-[11px] font-medium ${
-                              reached ? "text-slate-900" : "text-slate-400"
+                              reached ? "text-slate-900" : "text-slate-500"
                             }`}
                           >
                             {step}
@@ -245,6 +268,13 @@ export function ComplaintTrackingPage() {
                 </div>
               );
             })}
+            <div className="cf-card overflow-hidden">
+              <PaginationControls
+                pagination={paginated}
+                onPageChange={setPage}
+                itemLabel="complaints"
+              />
+            </div>
           </div>
         )}
       </div>

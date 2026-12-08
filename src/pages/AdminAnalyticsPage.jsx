@@ -79,7 +79,7 @@ export function AdminAnalyticsPage() {
     const avgResolutionHours =
       resolutionDurations.length > 0
         ? resolutionDurations.reduce((acc, v) => acc + v, 0) /
-          resolutionDurations.length
+        resolutionDurations.length
         : null;
 
     const wingData = WINGS.map((wing) => {
@@ -185,13 +185,13 @@ export function AdminAnalyticsPage() {
       subtitle="Wing-wise insights, recurring issue hotspots, and resolution metrics derived strictly from Firestore"
     >
       {error ? (
-        <div className="mb-4 rounded-lg bg-red-50 border border-red-200 p-3.5 text-sm text-red-800">
+        <div role="alert" className="mb-4 rounded-lg bg-red-50 border border-red-200 p-3.5 text-sm text-red-800">
           {error}
         </div>
       ) : null}
       {loading ? (
-        <div className="cf-card p-12 flex items-center justify-center gap-2 text-sm text-slate-500">
-          <Loader2 className="h-4 w-4 animate-spin" />
+        <div role="status" aria-live="polite" className="cf-card p-12 flex items-center justify-center gap-2 text-sm text-slate-500">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
           Computing analytics from Firestore records...
         </div>
       ) : analytics.total === 0 ? (

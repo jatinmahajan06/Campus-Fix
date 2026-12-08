@@ -21,6 +21,11 @@ import {
   mapAuthErrorMessage,
   sendResetPassword
 } from "../services/authService.js";
+import {
+  evaluateAdminPortalAccess,
+  sanitizeRedirectPath
+} from "../utils/authHelpers.js";
+import { normalizeEnvValue } from "../services/firebase.js";
 
 function resolveInitialPortal(defaultPortal, portalQuery, redirectParam) {
   if (portalQuery === "admin" || defaultPortal === "admin") return "admin";
@@ -79,8 +84,7 @@ export function LoginPage({ defaultPortal = null }) {
     if (portalMode === "admin" && role !== "admin") {
       // Allow switching away from a student session when selecting Administrator Login
     } else {
-      const safeRedirect =
-        redirectParam && redirectParam.startsWith("/") ? redirectParam : null;
+      const safeRedirect = sanitizeRedirectPath(redirectParam);
       if (safeRedirect) {
         return <Navigate to={safeRedirect} replace />;
       }
@@ -92,32 +96,22 @@ export function LoginPage({ defaultPortal = null }) {
     profile,
     activePortal = portalModeRef.current || "student"
   ) => {
-    const resolvedRole = profile?.role === "admin" ? "admin" : "student";
-    if (activePortal === "admin" && resolvedRole !== "admin") {
+    const access = evaluateAdminPortalAccess(profile, activePortal);
+    if (!access.allowed) {
       await logout();
-      if (profile?.requestedRole === "admin") {
-        setPendingActivationUid(profile.uid);
-        setError(
-          `Staff account (${profile.email}) is pending activation because its Firestore role is still "student". Set role to "admin" in Firebase Console, then sign in again.`
-        );
-      } else {
-        setPendingActivationUid("");
-        setError(
-          "Access denied: This account has Student permissions. Only authorised NMIET administrator accounts can access the Administrator Console."
-        );
-      }
+      setPendingActivationUid(access.pendingActivationUid);
+      setError(access.errorMessage);
       return;
     }
 
     setPendingActivationUid("");
     await refreshProfile();
-    const safeRedirect =
-      redirectParam && redirectParam.startsWith("/") ? redirectParam : null;
+    const safeRedirect = sanitizeRedirectPath(redirectParam);
     if (safeRedirect) {
       navigate(safeRedirect, { replace: true });
       return;
     }
-    navigate(resolvedRole === "admin" ? "/admin" : "/student", {
+    navigate(access.resolvedRole === "admin" ? "/admin" : "/student", {
       replace: true
     });
   };
@@ -422,15 +416,22 @@ export function LoginPage({ defaultPortal = null }) {
               ) : null}
 
               {error ? (
-                <div className="rounded-[4px] bg-red-50 border border-red-200 p-3.5 text-sm text-red-800 space-y-2.5">
+                <div role="alert" className="rounded-[4px] bg-red-50 border border-red-200 p-3.5 text-sm text-red-800 space-y-2.5">
                   <div className="flex items-start gap-2.5">
-                    <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                    <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
                     <span>{error}</span>
                   </div>
-                  {pendingActivationUid && import.meta.env.VITE_FIREBASE_PROJECT_ID ? (
+                  {pendingActivationUid &&
+                  normalizeEnvValue(
+                    import.meta.env.VITE_FIREBASE_PROJECT_ID,
+                    "VITE_FIREBASE_PROJECT_ID"
+                  ) ? (
                     <div className="pl-6">
                       <a
-                        href={`https://console.firebase.google.com/project/${import.meta.env.VITE_FIREBASE_PROJECT_ID}/firestore/databases/-default-/data/~2Fusers~2F${pendingActivationUid}`}
+                        href={`https://console.firebase.google.com/project/${normalizeEnvValue(
+                          import.meta.env.VITE_FIREBASE_PROJECT_ID,
+                          "VITE_FIREBASE_PROJECT_ID"
+                        )}/firestore/databases/-default-/data/~2Fusers~2F${pendingActivationUid}`}
                         target="_blank"
                         rel="noreferrer"
                         className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-700 underline hover:text-brand-800"
@@ -443,8 +444,8 @@ export function LoginPage({ defaultPortal = null }) {
               ) : null}
 
               {resetMessage ? (
-                <div className="rounded-[4px] bg-emerald-50 border border-emerald-200 p-3.5 flex items-start gap-2.5 text-sm text-emerald-800">
-                  <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
+                <div role="status" className="rounded-[4px] bg-emerald-50 border border-emerald-200 p-3.5 flex items-start gap-2.5 text-sm text-emerald-800">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
                   <span>{resetMessage}</span>
                 </div>
               ) : null}

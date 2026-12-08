@@ -101,15 +101,15 @@ export function SettingsPage() {
           </div>
 
           {profileMsg ? (
-            <div className="rounded-[3px] bg-emerald-50 border border-emerald-200 p-3 flex items-center gap-2 text-xs text-emerald-800">
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <div role="status" className="rounded-[3px] bg-emerald-50 border border-emerald-200 p-3 flex items-center gap-2 text-xs text-emerald-800">
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{profileMsg}</span>
             </div>
           ) : null}
 
           {profileErr ? (
-            <div className="rounded-[3px] bg-red-50 border border-red-200 p-3 flex items-center gap-2 text-xs text-red-800">
-              <AlertCircle className="h-4 w-4 shrink-0" />
+            <div role="alert" className="rounded-[3px] bg-red-50 border border-red-200 p-3 flex items-center gap-2 text-xs text-red-800">
+              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{profileErr}</span>
             </div>
           ) : null}

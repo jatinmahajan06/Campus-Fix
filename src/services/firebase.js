@@ -2,17 +2,12 @@ import { initializeApp, getApps } from "firebase/app";
 import { getAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
+import {
+  getFirebaseConfigErrors,
+  normalizeEnvValue
+} from "../utils/env.js";
 
 const env = import.meta.env || {};
-
-export function normalizeEnvValue(val, keyName = "") {
-  if (typeof val !== "string") return "";
-  let cleaned = val.trim();
-  if (keyName && cleaned.startsWith(`${keyName}=`)) {
-    cleaned = cleaned.slice(keyName.length + 1).trim();
-  }
-  return cleaned.replace(/^['"]+|['"]+$/g, "").trim();
-}
 
 const firebaseConfig = {
   apiKey: normalizeEnvValue(env.VITE_FIREBASE_API_KEY, "VITE_FIREBASE_API_KEY"),
@@ -35,19 +30,9 @@ const firebaseConfig = {
   appId: normalizeEnvValue(env.VITE_FIREBASE_APP_ID, "VITE_FIREBASE_APP_ID")
 };
 
-function hasValidValue(val) {
-  return Boolean(
-    typeof val === "string" &&
-      val.trim().length > 0 &&
-      !val.startsWith("your_")
-  );
-}
-
-export const isFirebaseConfigured =
-  hasValidValue(firebaseConfig.apiKey) &&
-  hasValidValue(firebaseConfig.authDomain) &&
-  hasValidValue(firebaseConfig.projectId) &&
-  hasValidValue(firebaseConfig.appId);
+export { normalizeEnvValue };
+export const firebaseConfigErrors = getFirebaseConfigErrors(firebaseConfig);
+export const isFirebaseConfigured = firebaseConfigErrors.length === 0;
 
 let app = null;
 let auth = null;

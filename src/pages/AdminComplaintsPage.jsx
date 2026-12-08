@@ -12,12 +12,14 @@ import {
 } from "lucide-react";
 import { PortalLayout } from "../components/layout/PortalLayout.jsx";
 import { EmptyState } from "../components/ui/EmptyState.jsx";
+import { PaginationControls } from "../components/ui/PaginationControls.jsx";
 import {
   AiSourceBadge,
   PriorityBadge,
   StatusBadge,
   WingBadge
 } from "../components/ui/Badges.jsx";
+import { paginateItems } from "../utils/pagination.js";
 import {
   CATEGORIES,
   COMPLAINT_STATUSES,
@@ -48,6 +50,7 @@ export function AdminComplaintsPage() {
   const [categoryFilter, setCategoryFilter] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [page, setPage] = useState(1);
 
   // Quick Edit Drawer State
   const [selected, setSelected] = useState(null);
@@ -103,6 +106,27 @@ export function AdminComplaintsPage() {
     statusFilter
   ]);
 
+  const paginated = useMemo(
+    () => paginateItems(filteredComplaints, page, 15),
+    [filteredComplaints, page]
+  );
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, wingFilter, locationFilter, categoryFilter, priorityFilter, statusFilter]);
+
+  useEffect(() => {
+    if (!selected) return () => {};
+    const onKeyDown = (e) => {
+      if (e.key === "Escape" && !saving) {
+        setSelected(null);
+        setDrawerError("");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selected, saving]);
+
   const resetFilters = () => {
     setSearch("");
     setWingFilter("");
@@ -110,6 +134,7 @@ export function AdminComplaintsPage() {
     setCategoryFilter("");
     setPriorityFilter("");
     setStatusFilter("");
+    setPage(1);
   };
 
   const openQuickDrawer = (c) => {
@@ -183,14 +208,14 @@ export function AdminComplaintsPage() {
     >
       <div className="space-y-5">
         {error ? (
-          <div className="rounded-lg bg-red-50 border border-red-200 p-3.5 text-sm text-red-800">
+          <div role="alert" className="rounded-lg bg-red-50 border border-red-200 p-3.5 text-sm text-red-800">
             {error}
           </div>
         ) : null}
 
         {feedback ? (
-          <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-3.5 flex items-center gap-2 text-sm text-emerald-800">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
+          <div role="status" className="rounded-lg bg-emerald-50 border border-emerald-200 p-3.5 flex items-center gap-2 text-sm text-emerald-800">
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>{feedback}</span>
           </div>
         ) : null}
@@ -199,11 +224,12 @@ export function AdminComplaintsPage() {
         <div className="cf-card p-4 space-y-3">
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="relative flex-1">
-              <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="h-4 w-4 text-slate-500 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
+                aria-label="Search campus complaints"
                 placeholder="Search by ticket code, issue, student, location, or department..."
                 className="cf-input pl-9"
               />
@@ -332,11 +358,11 @@ export function AdminComplaintsPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 text-sm">
-                  {filteredComplaints.map((c) => (
+                  {paginated.items.map((c) => (
                     <tr key={c.id} className="hover:bg-slate-50/70 transition">
                       <td className="px-4 py-3 font-mono text-xs text-slate-600 whitespace-nowrap">
                         <div>{c.ticketCode}</div>
-                        <div className="text-[11px] text-slate-400">
+                        <div className="text-[11px] text-slate-500">
                           {formatShortDate(c.createdAt)}
                         </div>
                       </td>
@@ -413,15 +439,26 @@ export function AdminComplaintsPage() {
                 </tbody>
               </table>
             </div>
+            <PaginationControls
+              pagination={paginated}
+              onPageChange={setPage}
+              itemLabel="complaints"
+            />
           </div>
         )}
       </div>
 
       {/* Quick Triage Slide-Over Drawer */}
       {selected ? (
-        <div className="fixed inset-0 z-50 flex justify-end">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="triage-drawer-title"
+          className="fixed inset-0 z-50 flex justify-end"
+        >
           <div
             className="fixed inset-0 bg-navy-950/40"
+            aria-hidden="true"
             onClick={closeQuickDrawer}
           />
           <div className="relative z-10 w-full max-w-md bg-white h-full shadow-elevated border-l border-slate-200 flex flex-col">
@@ -430,7 +467,10 @@ export function AdminComplaintsPage() {
                 <p className="font-mono text-xs text-slate-500">
                   {selected.ticketCode}
                 </p>
-                <h3 className="text-base font-semibold text-slate-900 line-clamp-1">
+                <h3
+                  id="triage-drawer-title"
+                  className="text-base font-semibold text-slate-900 line-clamp-1"
+                >
                   {selected.title}
                 </h3>
               </div>
@@ -439,9 +479,9 @@ export function AdminComplaintsPage() {
                 disabled={saving}
                 onClick={closeQuickDrawer}
                 aria-label="Close triage drawer"
-                className="p-1.5 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                className="p-1.5 rounded text-slate-500 hover:text-slate-700 hover:bg-slate-100"
               >
-                <X className="h-5 w-5" />
+                <X className="h-5 w-5" aria-hidden="true" />
               </button>
             </div>
 
@@ -450,7 +490,7 @@ export function AdminComplaintsPage() {
               className="flex-1 overflow-y-auto p-6 space-y-4"
             >
               {drawerError ? (
-                <div className="rounded-md bg-red-50 border border-red-200 p-3 text-xs text-red-800">
+                <div role="alert" className="rounded-md bg-red-50 border border-red-200 p-3 text-xs text-red-800">
                   {drawerError}
                 </div>
               ) : null}
@@ -493,8 +533,9 @@ export function AdminComplaintsPage() {
               ) : null}
 
               <div>
-                <label className="cf-label">Status</label>
+                <label htmlFor="triage-status" className="cf-label">Status</label>
                 <select
+                  id="triage-status"
                   value={editForm.status}
                   onChange={(e) =>
                     setEditForm((f) => ({ ...f, status: e.target.value }))
@@ -510,8 +551,9 @@ export function AdminComplaintsPage() {
               </div>
 
               <div>
-                <label className="cf-label">Maintenance Department</label>
+                <label htmlFor="triage-dept" className="cf-label">Maintenance Department</label>
                 <select
+                  id="triage-dept"
                   value={editForm.department}
                   onChange={(e) =>
                     setEditForm((f) => ({ ...f, department: e.target.value }))
@@ -527,8 +569,9 @@ export function AdminComplaintsPage() {
               </div>
 
               <div>
-                <label className="cf-label">Assigned Technician / Team</label>
+                <label htmlFor="triage-assigned" className="cf-label">Assigned Technician / Team</label>
                 <input
+                  id="triage-assigned"
                   type="text"
                   maxLength={120}
                   value={editForm.assignedTo}
@@ -542,8 +585,9 @@ export function AdminComplaintsPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="cf-label">Priority</label>
+                  <label htmlFor="triage-priority" className="cf-label">Priority</label>
                   <select
+                    id="triage-priority"
                     value={editForm.priority}
                     onChange={(e) =>
                       setEditForm((f) => ({ ...f, priority: e.target.value }))
@@ -558,8 +602,9 @@ export function AdminComplaintsPage() {
                   </select>
                 </div>
                 <div>
-                  <label className="cf-label">Severity</label>
+                  <label htmlFor="triage-severity" className="cf-label">Severity</label>
                   <select
+                    id="triage-severity"
                     value={editForm.severity}
                     onChange={(e) =>
                       setEditForm((f) => ({ ...f, severity: e.target.value }))
@@ -576,8 +621,9 @@ export function AdminComplaintsPage() {
               </div>
 
               <div>
-                <label className="cf-label">Category Override</label>
+                <label htmlFor="triage-category" className="cf-label">Category Override</label>
                 <select
+                  id="triage-category"
                   value={editForm.category}
                   onChange={(e) =>
                     setEditForm((f) => ({ ...f, category: e.target.value }))
@@ -593,8 +639,9 @@ export function AdminComplaintsPage() {
               </div>
 
               <div>
-                <label className="cf-label">Resolution Summary Note</label>
+                <label htmlFor="triage-res-note" className="cf-label">Resolution Summary Note</label>
                 <textarea
+                  id="triage-res-note"
                   rows={2}
                   maxLength={2000}
                   value={editForm.resolutionNote}
@@ -607,8 +654,9 @@ export function AdminComplaintsPage() {
               </div>
 
               <div>
-                <label className="cf-label">Status Timeline Note</label>
+                <label htmlFor="triage-note" className="cf-label">Status Timeline Note</label>
                 <input
+                  id="triage-note"
                   type="text"
                   maxLength={1000}
                   value={editForm.note}

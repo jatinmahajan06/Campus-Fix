@@ -65,8 +65,8 @@ export function StudentDashboard() {
     >
       <div className="space-y-6">
         {error ? (
-          <div className="rounded-md bg-red-50 border border-red-200 p-4 flex items-start gap-2.5 text-sm text-red-800">
-            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+          <div role="alert" className="rounded-md bg-red-50 border border-red-200 p-4 flex items-start gap-2.5 text-sm text-red-800">
+            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>{error}</span>
           </div>
         ) : null}
@@ -187,8 +187,8 @@ export function StudentDashboard() {
           </div>
 
           {loading ? (
-            <div className="cf-card p-10 flex items-center justify-center gap-2 text-sm text-slate-500">
-              <Loader2 className="h-4 w-4 animate-spin" />
+            <div role="status" aria-live="polite" className="cf-card p-10 flex items-center justify-center gap-2 text-sm text-slate-500">
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
               Loading your submitted complaints...
             </div>
           ) : recentComplaints.length === 0 ? (

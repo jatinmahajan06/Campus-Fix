@@ -13,6 +13,7 @@ import {
 import { CAMPUS_ID } from "../constants/campus.js";
 import { db, isFirebaseConfigured } from "./firebase.js";
 import { uploadComplaintImage, uploadResolutionImage } from "./storageService.js";
+import { toJsDate } from "../utils/formatters.js";
 
 const STOP_WORDS = new Set([
   "the",
@@ -52,18 +53,8 @@ export function extractSignalKeywords(title = "", description = "") {
 }
 
 export function formatTicketCodeFromId(complaintId = "", createdAt = null) {
-  let year = new Date().getFullYear();
-  if (createdAt) {
-    const parsed =
-      typeof createdAt?.toDate === "function"
-        ? createdAt.toDate()
-        : typeof createdAt?.seconds === "number"
-        ? new Date(createdAt.seconds * 1000)
-        : new Date(createdAt);
-    if (!Number.isNaN(parsed.getTime())) {
-      year = parsed.getFullYear();
-    }
-  }
+  const parsed = toJsDate(createdAt);
+  const year = parsed ? parsed.getFullYear() : new Date().getFullYear();
   const suffix = String(complaintId).slice(0, 6).toUpperCase();
   return `CF-${year}-${suffix}`;
 }
@@ -292,11 +283,7 @@ export async function createComplaint({
 }
 
 function toMillis(ts) {
-  if (!ts) return 0;
-  if (typeof ts?.toMillis === "function") return ts.toMillis();
-  if (typeof ts?.seconds === "number") return ts.seconds * 1000;
-  const parsed = new Date(ts).getTime();
-  return Number.isNaN(parsed) ? 0 : parsed;
+  return toJsDate(ts)?.getTime() || 0;
 }
 
 export function subscribeStudentComplaints(userId, onData, onError) {

@@ -23,6 +23,7 @@ import {
   mapAuthErrorMessage,
   registerStudent
 } from "../services/authService.js";
+import { normalizeEnvValue } from "../services/firebase.js";
 
 export function RegisterPage({ defaultPortal = "student" }) {
   const { user, role, loading: authLoading, refreshProfile, logout } = useAuth();
@@ -60,7 +61,10 @@ export function RegisterPage({ defaultPortal = "student" }) {
   }
 
   const isAdminTab = portalMode === "admin";
-  const firebaseProjectId = import.meta.env.VITE_FIREBASE_PROJECT_ID || "";
+  const firebaseProjectId = normalizeEnvValue(
+    import.meta.env.VITE_FIREBASE_PROJECT_ID,
+    "VITE_FIREBASE_PROJECT_ID"
+  );
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -244,8 +248,8 @@ export function RegisterPage({ defaultPortal = "student" }) {
               </div>
 
               {error ? (
-                <div className="rounded-[4px] bg-red-50 border border-red-200 p-3.5 flex items-start gap-2.5 text-sm text-red-800">
-                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                <div role="alert" className="rounded-[4px] bg-red-50 border border-red-200 p-3.5 flex items-start gap-2.5 text-sm text-red-800">
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
                   <span>{error}</span>
                 </div>
               ) : null}

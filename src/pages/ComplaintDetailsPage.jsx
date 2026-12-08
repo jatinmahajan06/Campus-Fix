@@ -150,8 +150,8 @@ export function ComplaintDetailsPage() {
   if (loading) {
     return (
       <PortalLayout title="Complaint Details" subtitle="Loading ticket record">
-        <div className="cf-card p-12 flex items-center justify-center gap-2 text-sm text-slate-500">
-          <Loader2 className="h-4 w-4 animate-spin" />
+        <div role="status" aria-live="polite" className="cf-card p-12 flex items-center justify-center gap-2 text-sm text-slate-500">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
           Loading complaint dossier...
         </div>
       </PortalLayout>
@@ -218,8 +218,8 @@ export function ComplaintDetailsPage() {
     >
       <div className="space-y-6">
         {justSubmitted ? (
-          <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-4 flex items-start gap-3 text-sm text-emerald-900">
-            <CheckCircle2 className="h-5 w-5 text-emerald-700 shrink-0 mt-0.5" />
+          <div role="status" className="rounded-lg bg-emerald-50 border border-emerald-200 p-4 flex items-start gap-3 text-sm text-emerald-900">
+            <CheckCircle2 className="h-5 w-5 text-emerald-700 shrink-0 mt-0.5" aria-hidden="true" />
             <div>
               <p className="font-semibold">
                 Complaint submitted and logged ({complaint.ticketCode})
@@ -233,15 +233,15 @@ export function ComplaintDetailsPage() {
         ) : null}
 
         {saveMessage ? (
-          <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-4 flex items-start gap-2.5 text-sm text-emerald-800">
-            <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
+          <div role="status" className="rounded-lg bg-emerald-50 border border-emerald-200 p-4 flex items-start gap-2.5 text-sm text-emerald-800">
+            <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>{saveMessage}</span>
           </div>
         ) : null}
 
         {error ? (
-          <div className="rounded-lg bg-red-50 border border-red-200 p-4 flex items-start gap-2.5 text-sm text-red-800">
-            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+          <div role="alert" className="rounded-lg bg-red-50 border border-red-200 p-4 flex items-start gap-2.5 text-sm text-red-800">
+            <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>{error}</span>
           </div>
         ) : null}
@@ -348,7 +348,9 @@ export function ComplaintDetailsPage() {
                       >
                         <img
                           src={complaint.imageUrl}
-                          alt="Student complaint attachment"
+                          alt={`Reported evidence photograph for ${complaint.ticketCode}`}
+                          loading="lazy"
+                          decoding="async"
                           className="w-full h-48 object-cover"
                         />
                       </a>
@@ -368,7 +370,9 @@ export function ComplaintDetailsPage() {
                       >
                         <img
                           src={complaint.resolutionImageUrl}
-                          alt="Maintenance resolution attachment"
+                          alt={`After-repair photograph for ${complaint.ticketCode}`}
+                          loading="lazy"
+                          decoding="async"
                           className="w-full h-48 object-cover"
                         />
                       </a>

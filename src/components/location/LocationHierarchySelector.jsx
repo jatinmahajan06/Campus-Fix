@@ -35,12 +35,16 @@ export function LocationHierarchySelector({
       {/* Step 1: Wing */}
       <div>
         <div className="flex items-center justify-between mb-2">
-          <label className="cf-label mb-0">
-            1. Select NMIET Wing <span className="text-red-600">*</span>
-          </label>
+          <span id="wing-group-label" className="cf-label mb-0">
+            1. Select NMIET Wing <span className="text-red-600" aria-hidden="true">*</span>
+          </span>
           <span className="text-xs text-slate-500">Authoritative campus zone</span>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div
+          role="group"
+          aria-labelledby="wing-group-label"
+          className="grid grid-cols-1 sm:grid-cols-3 gap-3"
+        >
           {WINGS.map((w) => {
             const meta = WING_METADATA[w];
             const selected = wing === w;
@@ -49,6 +53,7 @@ export function LocationHierarchySelector({
                 key={w}
                 type="button"
                 disabled={disabled}
+                aria-pressed={selected}
                 onClick={() => onSelectWing(w)}
                 className={`text-left p-4 rounded-lg border transition relative ${
                   selected
@@ -58,12 +63,12 @@ export function LocationHierarchySelector({
               >
                 <div className="flex items-center justify-between">
                   <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-900">
-                    <Building2 className="h-4 w-4 text-navy-800" />
+                    <Building2 className="h-4 w-4 text-navy-800" aria-hidden="true" />
                     {w}
                   </span>
                   {selected ? (
                     <span className="h-5 w-5 rounded-full bg-navy-900 text-white flex items-center justify-center">
-                      <Check className="h-3 w-3" />
+                      <Check className="h-3 w-3" aria-hidden="true" />
                     </span>
                   ) : null}
                 </div>
@@ -77,9 +82,9 @@ export function LocationHierarchySelector({
       {/* Step 2: Location Type */}
       <div>
         <div className="flex items-center justify-between mb-2">
-          <label className="cf-label mb-0">
-            2. Select Location Type <span className="text-red-600">*</span>
-          </label>
+          <span id="loc-type-group-label" className="cf-label mb-0">
+            2. Select Location Type <span className="text-red-600" aria-hidden="true">*</span>
+          </span>
           {wing === "C Wing" ? (
             <span className="text-xs text-teal-700 font-medium">
               Includes C Wing Library
@@ -91,7 +96,11 @@ export function LocationHierarchySelector({
             Select a campus wing above to view its verified facility types.
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div
+            role="group"
+            aria-labelledby="loc-type-group-label"
+            className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+          >
             {availableTypes.map((type) => {
               const Icon = TYPE_ICONS[type] || Layers;
               const selected = locationType === type;
@@ -100,6 +109,7 @@ export function LocationHierarchySelector({
                   key={type}
                   type="button"
                   disabled={disabled}
+                  aria-pressed={selected}
                   onClick={() => onSelectLocationType(type)}
                   className={`flex items-center justify-between p-3.5 rounded-lg border text-left transition ${
                     selected
@@ -115,14 +125,14 @@ export function LocationHierarchySelector({
                           : "bg-slate-100 text-slate-600"
                       }`}
                     >
-                      <Icon className="h-4 w-4" />
+                      <Icon className="h-4 w-4" aria-hidden="true" />
                     </div>
                     <span className="text-sm font-medium text-slate-900">
                       {type}
                     </span>
                   </div>
                   {selected ? (
-                    <Check className="h-4 w-4 text-brand-600" />
+                    <Check className="h-4 w-4 text-brand-600" aria-hidden="true" />
                   ) : null}
                 </button>
               );

@@ -134,7 +134,7 @@ export function AdminDashboard() {
     >
       <div className="space-y-6">
         {error ? (
-          <div className="rounded-md bg-red-50 border border-red-200 p-4 text-sm text-red-800">
+          <div role="alert" className="rounded-md bg-red-50 border border-red-200 p-4 text-sm text-red-800">
             {error}
           </div>
         ) : null}

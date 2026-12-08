@@ -167,15 +167,15 @@ export function AdminLocationsPage() {
           </div>
 
           {locationMsg ? (
-            <div className="rounded-[3px] bg-emerald-50 border border-emerald-200 p-3 flex items-center gap-2 text-xs text-emerald-800">
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <div role="status" className="rounded-[3px] bg-emerald-50 border border-emerald-200 p-3 flex items-center gap-2 text-xs text-emerald-800">
+              <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{locationMsg}</span>
             </div>
           ) : null}
 
           {locationErr ? (
-            <div className="rounded-[3px] bg-red-50 border border-red-200 p-3 flex items-center gap-2 text-xs text-red-800">
-              <AlertCircle className="h-4 w-4 shrink-0" />
+            <div role="alert" className="rounded-[3px] bg-red-50 border border-red-200 p-3 flex items-center gap-2 text-xs text-red-800">
+              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{locationErr}</span>
             </div>
           ) : null}
@@ -185,8 +185,9 @@ export function AdminLocationsPage() {
             className="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-slate-50 border border-slate-200 rounded-[4px] p-4 items-end"
           >
             <div className="sm:col-span-3">
-              <label className="cf-label">Wing</label>
+              <label htmlFor="loc-wing" className="cf-label">Wing</label>
               <select
+                id="loc-wing"
                 value={newWing}
                 onChange={(e) => handleWingChangeForNewLoc(e.target.value)}
                 className="cf-input"
@@ -200,8 +201,9 @@ export function AdminLocationsPage() {
             </div>
 
             <div className="sm:col-span-4">
-              <label className="cf-label">Location Type</label>
+              <label htmlFor="loc-type" className="cf-label">Location Type</label>
               <select
+                id="loc-type"
                 value={newType}
                 onChange={(e) => setNewType(e.target.value)}
                 className="cf-input"
@@ -215,8 +217,9 @@ export function AdminLocationsPage() {
             </div>
 
             <div className="sm:col-span-3">
-              <label className="cf-label">Location Name</label>
+              <label htmlFor="loc-name" className="cf-label">Location Name</label>
               <input
+                id="loc-name"
                 type="text"
                 required
                 minLength={2}
